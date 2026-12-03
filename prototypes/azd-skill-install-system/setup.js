@@ -3,16 +3,34 @@
 
   const $ = (id) => document.getElementById(id);
   const setupCommand = 'azd tool install ai-dev';
-  const foundryBundle = { id: 'microsoft.foundry' };
-  const tools = [
+  const assistantTools = [
     { id: 'azure-skills', name: 'Azure skills', detail: 'Guidance for building AI apps.' },
     { id: 'foundry-skills', name: 'Foundry skills', detail: 'Guidance for working with Foundry.' },
-    { id: 'azure', name: 'Azure MCP', detail: 'Connect your assistant to Azure.' },
     { id: 'foundry', name: 'Foundry MCP (Preview)', detail: 'Work with models and agents.' },
-    { id: 'agents', name: 'Foundry extensions', detail: 'Build and deploy agents.' },
-    { id: 'learn', name: 'Microsoft Learn MCP', detail: 'Find official docs and examples.' },
+    { id: 'azure', name: 'Azure MCP', detail: 'Connect your assistant to Azure.' },
+  ].map((item) => ({ ...item, kind: 'assistant' }));
+  const foundryExtensions = [
+    { id: 'azure.ai.agents', name: 'Foundry agents' },
+    { id: 'azure.ai.connections', name: 'Foundry Connections' },
+    { id: 'azure.ai.inspector', name: 'Foundry Agent Inspector' },
+    { id: 'azure.ai.projects', name: 'Foundry Projects' },
+    { id: 'azure.ai.routines', name: 'Foundry Routines' },
+    { id: 'azure.ai.skills', name: 'Foundry skills' },
+    { id: 'azure.ai.toolboxes', name: 'Foundry Toolboxes' },
+  ].map((item) => ({ ...item, kind: 'extension', detail: item.id }));
+  const tools = [...assistantTools, ...foundryExtensions];
+  const toolGroups = [
+    {
+      id: 'azure-skills-plugin', name: 'Azure Skills Plugin',
+      detail: 'Azure skills, Foundry skills, Foundry MCP, Azure MCP',
+      members: assistantTools.map((item) => item.id),
+    },
+    {
+      id: 'foundry-extensions', name: 'Foundry extensions',
+      detail: `${foundryExtensions.length} azd extensions for Foundry`,
+      members: foundryExtensions.map((item) => item.id),
+    },
   ];
-  const toolNameWidth = Math.max(28, ...tools.map((item) => item.name.length + 2));
   const hosts = { copilot: 'GitHub Copilot CLI', claude: 'Claude Code' };
   const assistantChoices = [
     { value: 'copilot', targets: ['copilot'], label: hosts.copilot },
@@ -47,14 +65,18 @@
 
   function choiceRow(focused, checked, label, detail) {
     const row = node('div', undefined, `azd-choice${focused ? ' focused' : ''}`);
-    row.append(`  ${focused ? '>' : ' '} [`, node('span', checked ? '\u2713' : ' ', checked ? 'azd-check' : undefined), `] ${label}`);
+    row.append(`  ${focused ? '>' : ' '} [`, node('span', checked ? '\u2713' : ' ', checked ? 'azd-check' : undefined), '] ',
+      node('span', label, 'azd-label'));
     if (detail) row.append(node('span', detail, 'azd-dim'));
     return row;
   }
 
-  function keyHint(prompt) {
+  function keyHint(prompt, filterable) {
     const hint = node('div');
-    [['\u2191\u2193', 'Move'], ['Space', 'Select'], ['Enter', 'Confirm']].forEach(([key, label], index) => {
+    const keys = [['\u2191\u2193', 'Move']];
+    if (filterable) keys.push(['\u2190\u2192', 'None/All']);
+    keys.push(['Space', 'Select'], ['Enter', 'Confirm']);
+    keys.forEach(([key, label], index) => {
       if (index) hint.append(node('span', ' \u2022 ', 'azd-dim'));
       hint.append(node('span', key, 'azd-key'), node('span', ` ${label}`, 'azd-dim'));
     });
@@ -65,6 +87,13 @@
     select(message, options, onSelect, selectedIndex = 0) {
       super.select(message, options, onSelect, selectedIndex);
       const prompt = this.active;
+      if (options.length < 6) {
+        prompt.input.readOnly = true;
+        prompt.row.append(prompt.input);
+        prompt.form.querySelector('.azd-filter-row')?.remove();
+      }
+      prompt.instructions.replaceChildren(node('div', '\u2500'.repeat(35), 'azd-dim'), node('div', 'Use arrows to move', 'azd-dim'));
+      prompt.instructions.classList.add('azd-select-footer');
       prompt.form.addEventListener('click', (event) => {
         const choice = event.target.closest('.azd-choice');
         if (!choice || this.active !== prompt) return;
@@ -77,15 +106,14 @@
       });
     }
 
-    selectTools(message, options, values, onSubmit) {
-      const installed = options.filter(isCurrent);
-      const choices = options.filter((option) => !isCurrent(option));
+    // Mirrors azd pkg/ux MultiSelect: filter and None/All from 6 choices, 7 visible rows, labels as the answer.
+    multiSelect(message, choices, values, onSubmit, { onAction, actionLabel, describe } = {}) {
+      const filterable = choices.length >= 6;
+      const displayCount = 7;
       const prompt = this.createPrompt(message, 'multi', '');
-      keyHint(prompt);
-      if (!choices.length) prompt.instructions.textContent = 'Enter to continue. Ctrl+C to cancel.';
+      keyHint(prompt, filterable);
       const answer = node('span', '', 'azd-answer');
-      prompt.input.readOnly = true;
-      prompt.row.append(answer, prompt.input);
+      prompt.row.append(answer);
       const list = node('div', undefined, 'azd-choice-list');
       list.id = `${prompt.id}-choices`;
       list.setAttribute('role', 'listbox');
@@ -94,156 +122,147 @@
       prompt.input.setAttribute('role', 'combobox');
       prompt.input.setAttribute('aria-controls', list.id);
       prompt.input.setAttribute('aria-expanded', 'true');
-      const installedList = node('div');
-      installedList.setAttribute('role', 'list');
-      installedList.setAttribute('aria-label', 'Already installed tools');
-      installed.forEach((option) => {
-        const item = node('div', `        ${option.name.padEnd(toolNameWidth)}`, 'terminal-line');
-        item.setAttribute('role', 'listitem');
-        item.append(node('span', 'Already installed', 'azd-dim'));
-        installedList.append(item);
-      });
-      prompt.form.append(list, installedList, prompt.error, prompt.instructions);
+      if (filterable) {
+        const filterRow = node('div', undefined, 'azd-filter-row');
+        filterRow.append(node('span', '  Filter: ', 'azd-dim'), prompt.input);
+        prompt.input.placeholder = 'Type to filter list';
+        prompt.form.append(filterRow);
+      } else {
+        prompt.input.readOnly = true;
+        prompt.row.append(prompt.input);
+      }
+      prompt.form.append(list);
+      const action = onAction ? node('button', '', 'azd-tool-action') : null;
+      if (action) {
+        action.type = 'button';
+        action.setAttribute('aria-label', `Or, ${actionLabel.toLowerCase()}`);
+        const divider = node('div', '    \u2500\u2500 or \u2500\u2500', 'azd-dim terminal-line');
+        divider.setAttribute('aria-hidden', 'true');
+        prompt.form.append(divider, action);
+      }
+      prompt.form.append(prompt.error, prompt.instructions);
+      const checked = new Set(values);
+      const ids = (choice) => choice.members || [choice.id];
+      const isOn = (choice) => ids(choice).some((id) => checked.has(id));
+      const width = Math.max(...choices.map((choice) => choice.label.length)) + 2;
+      let filtered = choices;
       let cursor = 0;
-      const checked = new Set(choices.filter((option) => values.has(option.id)).map((option) => option.id));
+      let submitted = false;
+      const actionFocused = () => action && cursor === filtered.length;
       const render = () => {
+        const filter = filterable ? prompt.input.value.trim().toLowerCase() : '';
+        filtered = choices.filter((choice, index) => !filter || String(index + 1) === filter ||
+          [choice.label, choice.id, choice.detail || '', choice.group || ''].some((value) => value.toLowerCase().includes(filter)));
+        const rowCount = filtered.length + (action ? 1 : 0);
+        cursor = Math.max(0, Math.min(cursor, rowCount - 1));
         list.replaceChildren();
-        choices.forEach((option, index) => {
-          const detail = option.id === 'agents' && outdatedTools.has(foundryBundle.id)
-            ? 'Update to latest' : option.detail;
-          const item = choiceRow(cursor === index, checked.has(option.id), option.name.padEnd(toolNameWidth), detail);
+        const focusIndex = Math.min(cursor, filtered.length - 1);
+        const start = Math.max(0, Math.min(focusIndex - Math.floor(displayCount / 2), filtered.length - displayCount));
+        const end = Math.min(filtered.length, start + displayCount);
+        if (start > 0) list.append(node('div', '  ...', 'azd-dim terminal-line'));
+        let section = null;
+        filtered.slice(start, end).forEach((choice, offset) => {
+          const index = start + offset;
+          if (choice.group && (!section || section.getAttribute('aria-label') !== choice.group)) {
+            section = node('div');
+            section.setAttribute('role', 'group');
+            section.setAttribute('aria-label', choice.group);
+            section.append(node('div', `  ${choice.group}`, 'azd-setting-label'));
+            list.append(section);
+          }
+          const detail = describe ? describe(choice, checked) : choice.detail;
+          const item = choiceRow(cursor === index, isOn(choice), choice.label.padEnd(width), detail);
           item.id = `${prompt.id}-choice-${index}`;
           item.setAttribute('role', 'option');
-          item.setAttribute('aria-selected', String(checked.has(option.id)));
+          item.setAttribute('aria-selected', String(isOn(choice)));
           item.addEventListener('click', () => {
             cursor = index;
             toggle();
           });
-          list.append(item);
+          (section || list).append(item);
         });
-        answer.textContent = choices.length
-          ? `${checked.size} ${checked.size === 1 ? 'tool' : 'tools'} selected` : 'No changes needed';
-        if (choices.length) prompt.input.setAttribute('aria-activedescendant', `${prompt.id}-choice-${cursor}`);
+        if (end < filtered.length) list.append(node('div', '  ...', 'azd-dim terminal-line'));
+        answer.textContent = choices.filter(isOn).map((choice) => choice.label).join(', ');
+        if (cursor < filtered.length) prompt.input.setAttribute('aria-activedescendant', `${prompt.id}-choice-${cursor}`);
         else prompt.input.removeAttribute('aria-activedescendant');
-        prompt.input.removeAttribute('aria-invalid');
-        prompt.error.textContent = '';
+        if (action) {
+          action.textContent = `  ${actionFocused() ? '>' : ' '} ${actionLabel}`;
+          action.classList.toggle('focused', actionFocused());
+          $('continue-button').textContent = actionFocused() ? 'Select tools' : 'Continue';
+        }
+        const validation = !filtered.length ? 'No options found matching the filter'
+          : submitted && !checked.size ? 'At least one option must be selected' : '';
+        prompt.error.textContent = validation ? `  ${validation}` : '';
+        if (validation) prompt.input.setAttribute('aria-invalid', 'true');
+        else prompt.input.removeAttribute('aria-invalid');
         this.scroll();
       };
-      const toggle = () => {
-        if (!choices.length) return;
-        const id = choices[cursor].id;
-        if (checked.has(id)) checked.delete(id);
-        else checked.add(id);
-        render();
-      };
-      prompt.input.addEventListener('keydown', (event) => {
-        if (!['ArrowDown', 'ArrowUp', ' '].includes(event.key)) return;
-        event.preventDefault();
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          if (!choices.length) return;
-          cursor = (cursor + (event.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length;
-          render();
-        } else toggle();
-      });
-      prompt.submit = () => {
-        if (!checked.size && !installed.length) {
-          prompt.input.setAttribute('aria-invalid', 'true');
-          prompt.error.textContent = 'At least one option must be selected';
-          this.scroll();
-          return;
-        }
-        this.clear();
-        this.answer(message, choices.filter((option) => checked.has(option.id)).map((option) => option.name).join(', ') || 'No changes selected');
-        onSubmit(new Set([...installed.map((option) => option.id), ...checked]));
-        this.focus();
-      };
-      render();
-    }
-
-    configure(message, defaults, onSubmit) {
-      const prompt = this.createPrompt(message, 'multi', '');
-      keyHint(prompt);
-      prompt.input.readOnly = true;
-      prompt.row.append(prompt.input);
-      const list = node('div', undefined, 'azd-choice-list');
-      list.id = `${prompt.id}-choices`;
-      list.setAttribute('role', 'listbox');
-      list.setAttribute('aria-label', message);
-      list.setAttribute('aria-multiselectable', 'true');
-      prompt.input.setAttribute('role', 'combobox');
-      prompt.input.setAttribute('aria-controls', list.id);
-      prompt.input.setAttribute('aria-expanded', 'true');
-      const notice = node('div', '', 'azd-dim');
-      prompt.form.append(list, notice, prompt.error, prompt.instructions);
-      const checked = new Set(assistantChoices.find((choice) => choice.value === defaults.assistantMode).targets);
-      const hostIds = Object.keys(hosts);
-      let location = defaults.scope;
-      let cursor = 0;
-      const rowCount = hostIds.length + scopeChoices.length;
-      const render = () => {
-        list.replaceChildren();
-        const addGroup = (label, choices, offset, radio) => {
-          const group = node('div');
-          group.setAttribute('role', 'group');
-          group.setAttribute('aria-label', label);
-          group.append(node('div', `  ${label}`, 'azd-setting-label'));
-          choices.forEach((choice, index) => {
-            const row = offset + index;
-            const active = radio ? choice.value === location : checked.has(choice.value);
-            const item = choiceRow(cursor === row, active, choice.label);
-            item.id = `${prompt.id}-choice-${row}`;
-            item.setAttribute('role', 'option');
-            item.setAttribute('aria-selected', String(active));
-            item.addEventListener('click', () => {
-              cursor = row;
-              toggle();
-            });
-            group.append(item);
-          });
-          list.append(group);
-        };
-        addGroup('Coding assistants', hostIds.map((value) => ({ value, label: hosts[value] })), 0, false);
-        addGroup('Install location', scopeChoices, hostIds.length, true);
-        notice.textContent = '';
-        const hostLabel = hostIds.filter((value) => checked.has(value)).map((value) => hosts[value]).join(' + ');
-        $('target-status').textContent = `${hostLabel || 'Select a coding assistant'} | ${location === 'project' ? 'Project level' : 'User level'}`;
-        prompt.input.setAttribute('aria-activedescendant', `${prompt.id}-choice-${cursor}`);
-        prompt.input.removeAttribute('aria-invalid');
-        prompt.error.textContent = '';
-        this.scroll();
+      const setAll = (on, items) => {
+        items.flatMap(ids).forEach((id) => (on ? checked.add(id) : checked.delete(id)));
       };
       const toggle = () => {
-        if (cursor < hostIds.length) {
-          const value = hostIds[cursor];
-          if (checked.has(value)) checked.delete(value);
-          else checked.add(value);
-        } else location = scopeChoices[cursor - hostIds.length].value;
+        if (cursor >= filtered.length) return;
+        const choice = filtered[cursor];
+        setAll(!isOn(choice), [choice]);
+        submitted = false;
         render();
       };
-      prompt.input.addEventListener('keydown', (event) => {
-        if (!['ArrowDown', 'ArrowUp', ' '].includes(event.key)) return;
-        event.preventDefault();
-        if (event.key === ' ') toggle();
-        else {
-          cursor = (cursor + (event.key === 'ArrowDown' ? 1 : -1) + rowCount) % rowCount;
+      const move = (key) => {
+        const rowCount = filtered.length + (action ? 1 : 0);
+        if (!rowCount) return;
+        cursor = (cursor + (key === 'ArrowDown' ? 1 : -1) + rowCount) % rowCount;
+        render();
+        if (actionFocused()) action.focus({ preventScroll: true });
+        else this.focus();
+      };
+      if (action) {
+        action.addEventListener('focus', () => {
+          cursor = filtered.length;
           render();
-        }
-      });
-      prompt.submit = () => {
-        if (!checked.size) {
-          prompt.input.setAttribute('aria-invalid', 'true');
-          prompt.error.textContent = 'At least one option must be selected';
-          this.scroll();
-          return;
-        }
-        const choice = assistantChoices.find((item) => item.targets.length === checked.size &&
-          item.targets.every((value) => checked.has(value)));
-        this.clear();
-        this.answer(message, `${choice.label} | ${scopeChoices.find((item) => item.value === location).label}`);
-        onSubmit({
-          assistantMode: choice.value,
-          scope: location,
         });
+        action.addEventListener('click', () => onAction(new Set(checked)));
+        action.addEventListener('keydown', (event) => {
+          if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+            event.preventDefault();
+            move(event.key);
+          } else if (event.key === 'Escape' || (event.ctrlKey && event.key.toLowerCase() === 'c')) {
+            event.preventDefault();
+            this.sendKey(event.key === 'Escape' ? 'Escape' : 'Control+c');
+          }
+        });
+      }
+      prompt.input.addEventListener('input', () => {
+        cursor = 0;
+        render();
+      });
+      prompt.input.addEventListener('keydown', (event) => {
+        if (event.isComposing) return;
+        if (event.key === ' ') {
+          event.preventDefault();
+          toggle();
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          move(event.key);
+        } else if (filterable && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+          event.preventDefault();
+          setAll(event.key === 'ArrowRight', filtered);
+          render();
+        }
+      });
+      prompt.submit = () => {
+        if (actionFocused()) {
+          onAction(new Set(checked));
+          return;
+        }
+        if (!filtered.length) return;
+        if (!checked.size) {
+          submitted = true;
+          render();
+          return;
+        }
+        this.clear();
+        this.answer(message, choices.filter(isOn).map((choice) => choice.label).join(', '));
+        onSubmit(new Set(checked));
         this.focus();
       };
       render();
@@ -278,17 +297,27 @@
 
   function setPhase(next, message) {
     phase = next;
-    const active = stages.indexOf(next === 'detect' || next === 'configure' ? 'choose' : next);
+    const activeStep = ['detect', 'configure', 'scope'].includes(next) ? 'choose' : next === 'review' ? 'install' : next;
+    const active = stages.indexOf(activeStep);
     document.querySelectorAll('[data-step]').forEach((item, index) => {
       item.classList.toggle('completed', next === 'ready' || (active !== -1 && index < active));
       if (index === active) item.setAttribute('aria-current', 'step');
       else item.removeAttribute('aria-current');
     });
     $('flow-status').textContent = message;
-    const buttonLabels = { command: 'Run command', choose: 'Continue', configure: 'Install', ready: 'Run again' };
+    const buttonLabels = {
+      command: 'Run command',
+      choose: 'Continue',
+      configure: 'Continue',
+      scope: 'Install',
+      review: 'Enter',
+      ready: 'Run again',
+    };
     $('continue-button').textContent = buttonLabels[next] || 'Enter';
     $('continue-button').disabled = busy;
-    $('target-status').textContent = `${assistantChoice().label} | ${scope === 'project' ? 'Project level' : 'User level'}`;
+    $('target-status').textContent = components().some((item) => item.kind === 'assistant')
+      ? `${assistantChoice().label} | ${scope === 'project' ? 'Project level' : 'User level'}`
+      : 'Foundry extensions for azd | Shared installation';
   }
 
   function assistantChoice() {
@@ -305,8 +334,8 @@
   }
 
   function isCurrent(item) {
-    if (item.id === 'agents') {
-      return sharedTools.has(foundryBundle.id) && !outdatedTools.has(foundryBundle.id);
+    if (item.kind === 'extension') {
+      return sharedTools.has(item.id) && !outdatedTools.has(item.id);
     }
     return assistantChoice().targets.every((assistant) => isInstalled(item, assistant));
   }
@@ -338,10 +367,10 @@
     };
     if ($('environment').value === 'existing') {
       Object.keys(hosts).forEach((assistant) => {
-        inventory.set(inventoryKey(assistant, 'user'), new Set(tools.filter((item) => item.id !== 'agents').map((item) => item.id)));
+        inventory.set(inventoryKey(assistant, 'user'), new Set(assistantTools.map((item) => item.id)));
       });
-      sharedTools.add(foundryBundle.id);
-      outdatedTools.add(foundryBundle.id);
+      foundryExtensions.forEach((item) => sharedTools.add(item.id));
+      outdatedTools.add('azure.ai.agents');
     }
     $('restore-connection').hidden = true;
     setPhase('command', 'Ready to start');
@@ -370,31 +399,83 @@
     chooseWorkflow();
   }
 
+  const groupChoices = toolGroups.map((group) => ({ id: group.id, label: group.name, detail: group.detail, members: group.members }));
+  const toolChoices = tools.map((item) => item.kind === 'extension'
+    ? { id: item.id, label: `${item.name} (${item.id})`, group: 'Foundry extensions for azd' }
+    : { id: item.id, label: item.name, detail: item.detail, group: 'Coding-agent skills and MCP' });
+  const hostChoices = Object.keys(hosts).map((id) => ({ id, label: hosts[id] }));
+
+  function toolDetail(choice, checked) {
+    const ids = choice.members || [choice.id];
+    const items = ids.map((id) => tools.find((tool) => tool.id === id));
+    const selectedCount = ids.filter((id) => checked.has(id)).length;
+    const details = [choice.detail];
+    if (choice.members && selectedCount && selectedCount < ids.length) details.push(`${selectedCount} of ${ids.length} selected`);
+    if (items.every((item) => item.kind === 'extension')) {
+      const currentCount = items.filter(isCurrent).length;
+      if (currentCount === ids.length) details.push('Already installed for azd');
+      else {
+        if (currentCount) details.push(`${currentCount} already installed for azd`);
+        if (ids.some((id) => outdatedTools.has(id))) details.push('Update available');
+      }
+    }
+    return details.filter(Boolean).join(' | ');
+  }
+
   function chooseWorkflow() {
+    const message = 'What would you like to install?';
     setPhase('choose', 'Choose your tools, then press Enter to continue');
-    terminal.selectTools('What would you like to install?', tools, selected, (values) => {
-      selected = values;
-      configureInstallation();
+    terminal.multiSelect(message, groupChoices, selected, finishSelection, {
+      describe: toolDetail,
+      actionLabel: 'Select individual tools',
+      onAction: () => {
+        selected = new Set();
+        terminal.answer(message, 'Select individual tools');
+        setPhase('choose', 'Choose individual tools, then press Enter to continue');
+        terminal.multiSelect('Which tools would you like to install?', toolChoices, selected, finishSelection, { describe: toolDetail });
+        terminal.focus();
+      },
     });
     terminal.focus();
   }
 
-  function configureInstallation() {
-    setPhase('configure', 'Choose assistants and location, then press Enter to install');
-    terminal.configure('Where should we install these tools?', { selected, assistantMode, scope }, (values) => {
-      assistantMode = values.assistantMode;
-      scope = values.scope;
-      currentPlan = plan();
-      if (currentPlan.some((item) => item.id === 'node')) confirmRuntime();
-      else install();
+  function finishSelection(values) {
+    selected = values;
+    if (components().some((item) => item.kind === 'assistant')) chooseAssistants();
+    else {
+      line('Foundry extensions install for azd, independent of coding assistant and project scope.', 'muted');
+      reviewSetup();
+    }
+  }
+
+  function chooseAssistants() {
+    setPhase('configure', 'Choose coding assistants, then press Enter to continue');
+    if (components().some((item) => item.kind === 'extension')) {
+      line('Foundry extensions install for azd. The next questions apply to skills and MCP only.', 'muted');
+    }
+    terminal.multiSelect('Which coding assistants should use these tools?', hostChoices, new Set(assistantChoice().targets), (values) => {
+      assistantMode = assistantChoices.find((choice) => choice.targets.length === values.size &&
+        choice.targets.every((value) => values.has(value))).value;
+      chooseScope();
     });
+    terminal.focus();
+  }
+
+  function chooseScope() {
+    setPhase('scope', 'Choose an install location, then review the changes');
+    const options = scopeChoices.map((choice) => ({ value: choice.value, label: choice.label }));
+    terminal.select('Where should we install these tools?', options, (value) => {
+      scope = value;
+      currentPlan = plan();
+      reviewSetup();
+    }, Math.max(0, options.findIndex((choice) => choice.value === scope)));
     terminal.focus();
   }
 
   function plan() {
     const items = components().map((item) => {
-      if (item.id === 'agents') {
-        return { ...item, existing: isCurrent(item), update: outdatedTools.has(foundryBundle.id) };
+      if (item.kind === 'extension') {
+        return { ...item, existing: isCurrent(item), update: outdatedTools.has(item.id) };
       }
       const targets = assistantChoice().targets.filter((assistant) => !isInstalled(item, assistant));
       return { ...item, targets, existing: targets.length === 0 };
@@ -403,6 +484,68 @@
       items.unshift({ id: 'node', name: 'Node.js runtime', existing: false });
     }
     return items;
+  }
+
+  function reviewSetup() {
+    currentPlan = plan();
+    const changes = currentPlan.filter((item) => !item.existing);
+    if (!changes.length) {
+      line('Your selected tools are already available. No changes made.', 'success');
+      setPhase('ready', 'Your selected tools are already available');
+      shell(setupCommand);
+      return;
+    }
+
+    const freshInstall = !currentPlan.some((item) => item.existing) &&
+      changes.every((item) => !item.update);
+    const updatesOnly = changes.every((item) => item.update);
+    if (freshInstall || updatesOnly) {
+      beginInstall();
+      return;
+    }
+
+    setPhase('review', 'Review the setup changes');
+    line('Review setup', 'heading');
+    currentPlan.forEach((item) => {
+      if (item.id === 'node') {
+        line('  Node.js runtime: Install system-wide (required for Azure MCP)', 'muted');
+      } else if (item.kind === 'extension') {
+        const status = item.update
+          ? `Update for azd: ${item.name} (${item.id})`
+          : item.existing
+            ? `Already installed for azd: ${item.name} (${item.id})`
+            : `Will install for azd: ${item.name} (${item.id})`;
+        line(`  ${status}`, item.existing ? 'muted' : undefined);
+      } else {
+        line(`  ${item.name}`, 'muted');
+        assistantChoice().targets.forEach((assistant) => {
+          let status;
+          if (inventory.get(inventoryKey(assistant))?.has(item.id)) {
+            status = scope === 'project' ? 'Already installed in this project' : 'Already installed at user level';
+          } else if (scope === 'project' && inventory.get(inventoryKey(assistant, 'user'))?.has(item.id)) {
+            status = 'Already available from user-level setup';
+          } else {
+            status = `Will install for ${scope === 'project' ? 'this project' : 'all your projects'}`;
+          }
+          line(`    ${hosts[assistant]}: ${status}`, status.startsWith('Already') ? 'muted' : undefined);
+        });
+      }
+    });
+    terminal.confirm('Apply these changes?', (yes) => {
+      if (!yes) {
+        line('Setup cancelled. No changes were made.', 'muted');
+        setPhase('command', 'Cancelled without changes');
+        shell(setupCommand);
+      } else {
+        beginInstall();
+      }
+    });
+    terminal.focus();
+  }
+
+  function beginInstall() {
+    if (currentPlan.some((item) => item.id === 'node')) confirmRuntime();
+    else install();
   }
 
   function confirmRuntime() {
@@ -426,7 +569,7 @@
     setPhase('install', 'Installing your approved setup');
     const queue = currentPlan.filter((item) => !item.existing);
     if ($('environment').value !== 'existing') {
-      currentPlan.filter((item) => item.existing).forEach((item) => line(`  (-) Skipped: ${item.name} is already installed`, 'muted'));
+      currentPlan.filter((item) => item.existing).forEach((item) => line(`  (-) Skipped: ${installationLabel(item)} is already available`, 'muted'));
     }
     if (!queue.length) {
       busy = false;
@@ -434,7 +577,17 @@
       verifyConnection();
       return;
     }
-    line(`Installing for ${assistantChoice().label}`, 'heading');
+    const hasAssistantTools = queue.some((item) => item.kind === 'assistant');
+    const hasExtensions = queue.some((item) => item.kind === 'extension');
+    const action = queue.every((item) => item.update)
+      ? 'Updating'
+      : queue.some((item) => item.update) ? 'Installing and updating' : 'Installing';
+    const heading = hasAssistantTools
+      ? `${action} for ${assistantChoice().label}${hasExtensions ? ' and azd' : ''}`
+      : hasExtensions
+        ? `${action} Foundry extensions for azd`
+        : `${action} Node.js runtime`;
+    line(heading, 'heading');
     const next = (index) => {
       if (index >= queue.length) {
         busy = false;
@@ -442,8 +595,8 @@
         return;
       }
       const item = queue[index];
-      const target = item.id === 'agents'
-        ? `Foundry extensions (${foundryBundle.id})`
+      const target = item.kind === 'extension'
+        ? installationLabel(item)
         : item.targets ? `${item.name} for ${item.targets.map((assistant) => hosts[assistant]).join(' + ')}`
         : `${item.name}${scope === 'project' ? ' (user level)' : ''}`;
       const label = `${item.update ? 'Updating' : 'Installing'} ${target}`;
@@ -462,9 +615,9 @@
         window.clearInterval(spinner);
         spinner = null;
         if (item.id === 'node') environment.node = true;
-        else if (item.id === 'agents') {
-          sharedTools.add(foundryBundle.id);
-          outdatedTools.delete(foundryBundle.id);
+        else if (item.kind === 'extension') {
+          sharedTools.add(item.id);
+          outdatedTools.delete(item.id);
         }
         else {
           item.targets.forEach((assistant) => {
@@ -480,6 +633,10 @@
       }, 1100);
     };
     next(0);
+  }
+
+  function installationLabel(item) {
+    return item.kind === 'extension' ? `azd extension ${item.name} (${item.id})` : item.name;
   }
 
   function verifyConnection() {
@@ -511,14 +668,18 @@
 
   function ready() {
     $('restore-connection').hidden = true;
-    setPhase('ready', 'Ready to build on Azure');
-    line('SUCCESS: Your selected tools are ready.', 'success');
+    const extensionsOnly = components().every((item) => item.kind === 'extension');
+    setPhase('ready', extensionsOnly ? 'Foundry extensions ready for azd' : 'Ready to build on Azure');
+    line(extensionsOnly ? 'SUCCESS: Your selected azd Foundry extensions are ready.' : 'SUCCESS: Your selected tools are ready.', 'success');
+    if (extensionsOnly) {
+      line('Run azd extension list to see your installed extensions.', 'muted');
+      shell(setupCommand);
+      return;
+    }
     const hasAny = (...ids) => ids.some((id) => selected.has(id));
-    const suggestion = hasAny('foundry-skills', 'foundry', 'agents')
+    const suggestion = hasAny('foundry-skills', 'foundry') || foundryExtensions.some((item) => selected.has(item.id))
       ? 'Create a Foundry agent that answers questions from the docs in this repo, then deploy it with azd.'
-      : hasAny('azure-skills', 'azure')
-        ? 'Add a PostgreSQL database to this app and deploy it to Azure Container Apps with azd.'
-        : 'Using Microsoft Learn, explain which Azure services this app needs and how azd would deploy them.';
+      : 'Add a PostgreSQL database to this app and deploy it to Azure Container Apps with azd.';
     line(`Start a new session in ${assistantChoice().label.replace(' + ', ' or ')} and try:`, 'muted');
     line(`  "${suggestion}"`, 'progress');
     shell(setupCommand);
@@ -560,11 +721,6 @@
     line('Demo environment: Foundry endpoint is reachable again. Recheck to verify.', 'muted');
     $('flow-status').textContent = 'Connection restored in demo; recheck to verify';
     terminal.focus();
-  });
-  $('theme-toggle').addEventListener('click', () => {
-    const light = document.documentElement.dataset.theme !== 'light';
-    document.documentElement.dataset.theme = light ? 'light' : 'dark';
-    $('theme-toggle').textContent = light ? 'Dark theme' : 'Light theme';
   });
   reset();
 })();
