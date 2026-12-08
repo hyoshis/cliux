@@ -42,6 +42,10 @@ h1 { margin: 0; font-size: 34px; font-weight: 550; letter-spacing: -1px; line-he
 .demo-toolbar select { padding: 7px 28px 7px 11px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); min-width: 200px; }
 .demo-toolbar button { color: var(--secondary); }
 .demo-note { margin-left: auto; }
+.state-tabs { display: inline-flex; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.state-tabs button { padding: 5px 12px; border: 0; border-radius: 4px; color: var(--secondary); }
+.state-tabs button:hover { background: var(--surface-hover); }
+.state-tabs button[aria-selected="true"] { background: var(--accent-tint); color: var(--accent); }
 .workspace { width: 100%; }
 .terminal-panel { min-width: 0; }
 .steps { display: flex; gap: 40px; list-style: none; margin: 0; padding: 0 0 16px; color: var(--secondary); }
@@ -67,6 +71,7 @@ h1 { margin: 0; font-size: 34px; font-weight: 550; letter-spacing: -1px; line-he
 .terminal-line.warning { color: #e5ba78; }
 .terminal-line.error { color: #ff9595; }
 .terminal-line.progress { color: #7dcfff; }
+.terminal-line .next-step-prefix { color: #d787d7; }
 .terminal-line .spinner-bar { color: #7f848e; }
 .terminal-line .success { color: #8dd6a0; }
 .azd-prompt { margin: 0; padding: 0; font: inherit; }

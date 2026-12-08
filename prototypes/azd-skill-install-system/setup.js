@@ -55,6 +55,7 @@
   let busy = false;
   let installedThisRun = 0;
   let currentPlan = [];
+  let extensionState = 'updates';
 
   function node(tag, text, className) {
     const element = document.createElement(tag);
@@ -366,12 +367,16 @@
       foundryConnected: $('environment').value !== 'connection',
     };
     if ($('environment').value === 'existing') {
+      const pluginScope = extensionState === 'current' ? 'project' : 'user';
       Object.keys(hosts).forEach((assistant) => {
-        inventory.set(inventoryKey(assistant, 'user'), new Set(assistantTools.map((item) => item.id)));
+        inventory.set(inventoryKey(assistant, pluginScope), new Set(assistantTools.map((item) => item.id)));
       });
-      foundryExtensions.forEach((item) => sharedTools.add(item.id));
-      outdatedTools.add('azure.ai.agents');
+      const installedCount = extensionState === 'partial' ? 4 : foundryExtensions.length;
+      foundryExtensions.slice(0, installedCount).forEach((item) => sharedTools.add(item.id));
+      if (extensionState === 'updates') ['azure.ai.agents', 'azure.ai.toolboxes'].forEach((id) => outdatedTools.add(id));
+      if (extensionState === 'partial') outdatedTools.add('azure.ai.agents');
     }
+    $('extension-state').hidden = $('environment').value !== 'existing';
     $('restore-connection').hidden = true;
     setPhase('command', 'Ready to start');
     shell(setupCommand);
@@ -383,11 +388,11 @@
       start(match[1]);
     } else if (command === 'clear' || command === 'cls') {
       $('transcript').replaceChildren();
-      shell(setupCommand);
+      shell();
     } else {
       line(`ERROR: This prototype does not support "${command}".`, 'error');
       line(`Run ${setupCommand} to explore the proposed setup.`, 'muted');
-      shell(setupCommand);
+      shell();
     }
   }
 
@@ -395,6 +400,8 @@
     installedThisRun = 0;
     $('restore-connection').hidden = true;
     assistantMode = target || assistantMode;
+    const hasExtensionChanges = foundryExtensions.some((item) => !isCurrent(item));
+    selected = new Set(tools.filter((item) => item.kind !== 'extension' || hasExtensionChanges).map((item) => item.id));
     setPhase('detect', 'Checking your environment');
     chooseWorkflow();
   }
@@ -409,14 +416,18 @@
     const ids = choice.members || [choice.id];
     const items = ids.map((id) => tools.find((tool) => tool.id === id));
     const selectedCount = ids.filter((id) => checked.has(id)).length;
-    const details = [choice.detail];
+    const hideExtensionCount = choice.members && $('environment').value === 'existing' &&
+      items.every((item) => item.kind === 'extension');
+    const details = hideExtensionCount ? [] : [choice.detail];
     if (choice.members && selectedCount && selectedCount < ids.length) details.push(`${selectedCount} of ${ids.length} selected`);
-    if (items.every((item) => item.kind === 'extension')) {
-      const currentCount = items.filter(isCurrent).length;
-      if (currentCount === ids.length) details.push('Already installed for azd');
+    if (sharedTools.size && items.every((item) => item.kind === 'extension')) {
+      const installed = items.filter((item) => sharedTools.has(item.id)).length;
+      const updates = items.filter((item) => outdatedTools.has(item.id)).length;
+      if (ids.length === 1) details.push(updates ? 'Update available' : installed ? 'Installed' : 'Not installed');
+      else if (installed === ids.length && !updates) details.push('All installed');
       else {
-        if (currentCount) details.push(`${currentCount} already installed for azd`);
-        if (ids.some((id) => outdatedTools.has(id))) details.push('Update available');
+        if (installed < ids.length) details.push(`${installed} of ${ids.length} installed`);
+        if (updates) details.push(`${updates} update${updates > 1 ? 's' : ''} available`);
       }
     }
     return details.filter(Boolean).join(' | ');
@@ -492,14 +503,14 @@
     if (!changes.length) {
       line('Your selected tools are already available. No changes made.', 'success');
       setPhase('ready', 'Your selected tools are already available');
-      shell(setupCommand);
+      shell();
       return;
     }
 
     const freshInstall = !currentPlan.some((item) => item.existing) &&
       changes.every((item) => !item.update);
-    const updatesOnly = changes.every((item) => item.update);
-    if (freshInstall || updatesOnly) {
+    const extensionsOnly = changes.every((item) => item.kind === 'extension');
+    if (freshInstall || extensionsOnly) {
       beginInstall();
       return;
     }
@@ -535,7 +546,7 @@
       if (!yes) {
         line('Setup cancelled. No changes were made.', 'muted');
         setPhase('command', 'Cancelled without changes');
-        shell(setupCommand);
+        shell();
       } else {
         beginInstall();
       }
@@ -557,7 +568,7 @@
         line('Node.js installation declined. No setup changes were made.', 'muted');
         line('Install a supported Node.js version, then run this setup again.', 'muted');
         setPhase('blocked', 'MCP prerequisite missing');
-        shell(setupCommand);
+        shell();
       }
     });
   }
@@ -568,39 +579,77 @@
     $('terminal-screen').focus({ preventScroll: true });
     setPhase('install', 'Installing your approved setup');
     const queue = currentPlan.filter((item) => !item.existing);
-    if ($('environment').value !== 'existing') {
-      currentPlan.filter((item) => item.existing).forEach((item) => line(`  (-) Skipped: ${installationLabel(item)} is already available`, 'muted'));
-    }
+    const existingScenario = $('environment').value === 'existing';
     if (!queue.length) {
       busy = false;
       line('Nothing to install.', 'heading');
       verifyConnection();
       return;
     }
-    const hasAssistantTools = queue.some((item) => item.kind === 'assistant');
-    const hasExtensions = queue.some((item) => item.kind === 'extension');
-    const action = queue.every((item) => item.update)
+    const sectionAction = (items) => items.every((item) => item.update)
       ? 'Updating'
-      : queue.some((item) => item.update) ? 'Installing and updating' : 'Installing';
-    const heading = hasAssistantTools
-      ? `${action} for ${assistantChoice().label}${hasExtensions ? ' and azd' : ''}`
-      : hasExtensions
-        ? `${action} Foundry extensions for azd`
-        : `${action} Node.js runtime`;
-    line(heading, 'heading');
+      : items.some((item) => item.update) ? 'Installing and updating' : 'Installing';
+    const steps = [];
+    const pluginItems = currentPlan.filter((item) => item.kind === 'assistant' || item.id === 'node');
+    const pluginQueue = pluginItems.filter((item) => !item.existing);
+    if (pluginItems.length) {
+      const hasPlugin = pluginItems.some((item) => item.kind === 'assistant');
+      const expandsScope = scope === 'user' && pluginQueue.some((item) =>
+        item.kind === 'assistant' && item.targets.some((assistant) =>
+          inventory.get(inventoryKey(assistant, 'project'))?.has(item.id)));
+      const scopeChange = expandsScope ? ' (project level \u2192 user level)' : '';
+      const pluginLabel = `Azure Skills Plugin (1.2.0) for ${assistantChoice().label}${scopeChange}`;
+      steps.push({ heading: !hasPlugin
+        ? 'Installing Node.js runtime'
+        : pluginQueue.length ? `Installing ${pluginLabel}` : pluginLabel });
+      pluginItems.forEach((item) => steps.push(item.existing
+        ? { skip: existingScenario ? `${item.name} (already installed)` : `${installationLabel(item)} is already available` }
+        : { item }));
+    }
+    const extensionItems = currentPlan.filter((item) => item.kind === 'extension');
+    const extensionQueue = extensionItems.filter((item) => !item.existing);
+    if (extensionItems.length) {
+      if (pluginItems.length) steps.push({ blank: true });
+      steps.push({ heading: extensionQueue.length
+        ? `${sectionAction(extensionQueue)} Foundry extensions for azd`
+        : 'Foundry extensions for azd' });
+      extensionQueue.forEach((item) => steps.push({ item }));
+      const upToDate = extensionItems.length - extensionQueue.length;
+      if (upToDate) {
+        steps.push({ skip: !extensionQueue.length
+          ? 'Foundry extensions (all up to date)'
+          : `${upToDate} extension${upToDate > 1 ? 's' : ''} already up to date` });
+      }
+    }
     const next = (index) => {
-      if (index >= queue.length) {
+      if (index >= steps.length) {
         busy = false;
         verifyConnection();
         return;
       }
-      const item = queue[index];
+      const step = steps[index];
+      if (step.blank) {
+        line('');
+        next(index + 1);
+        return;
+      }
+      if (step.heading) {
+        line(step.heading, 'heading');
+        next(index + 1);
+        return;
+      }
+      if (step.skip) {
+        line(`  (-) Skipped: ${step.skip}`, 'muted');
+        next(index + 1);
+        return;
+      }
+      const item = step.item;
       const target = item.kind === 'extension'
         ? installationLabel(item)
-        : item.targets ? `${item.name} for ${item.targets.map((assistant) => hosts[assistant]).join(' + ')}`
+        : item.targets ? item.name
         : `${item.name}${scope === 'project' ? ' (user level)' : ''}`;
       const label = `${item.update ? 'Updating' : 'Installing'} ${target}`;
-      const doneLabel = `${item.update ? 'Updated' : 'Installed'} ${target}`;
+      const doneLabel = label;
       const progress = node('div', '', 'terminal-line spinner');
       const bar = node('span', '', 'spinner-bar');
       progress.dataset.label = label;
@@ -630,13 +679,13 @@
         progress.replaceChildren('  ', node('span', '(\u2713) Done:', 'success'), ` ${doneLabel}`);
         progress.className = 'terminal-line';
         next(index + 1);
-      }, 1100);
+      }, 250);
     };
     next(0);
   }
 
   function installationLabel(item) {
-    return item.kind === 'extension' ? `azd extension ${item.name} (${item.id})` : item.name;
+    return item.kind === 'extension' ? `${item.name} (${item.id})` : item.name;
   }
 
   function verifyConnection() {
@@ -660,7 +709,7 @@
       if (value === 'retry') verifyConnection();
       else {
         line('WARNING: Setup is incomplete. Restore the Foundry connection, then run setup again.', 'warning');
-        shell(setupCommand);
+        shell();
       }
     });
     terminal.focus();
@@ -670,25 +719,29 @@
     $('restore-connection').hidden = true;
     const extensionsOnly = components().every((item) => item.kind === 'extension');
     setPhase('ready', extensionsOnly ? 'Foundry extensions ready for azd' : 'Ready to build on Azure');
+    line('');
     line(extensionsOnly ? 'SUCCESS: Your selected azd Foundry extensions are ready.' : 'SUCCESS: Your selected tools are ready.', 'success');
     if (extensionsOnly) {
       line('Run azd extension list to see your installed extensions.', 'muted');
-      shell(setupCommand);
+      shell();
       return;
     }
     const hasAny = (...ids) => ids.some((id) => selected.has(id));
     const suggestion = hasAny('foundry-skills', 'foundry') || foundryExtensions.some((item) => selected.has(item.id))
       ? 'Create a Foundry agent that answers questions from the docs in this repo, then deploy it with azd.'
       : 'Add a PostgreSQL database to this app and deploy it to Azure Container Apps with azd.';
-    line(`Start a new session in ${assistantChoice().label.replace(' + ', ' or ')} and try:`, 'muted');
+    line('');
+    const nextStep = node('div', undefined, 'terminal-line');
+    nextStep.append(node('span', '(\u2192) NEXT STEP:', 'next-step-prefix'), ' Start a new session with your coding agent and try:');
+    $('transcript').append(nextStep);
     line(`  "${suggestion}"`, 'progress');
-    shell(setupCommand);
+    shell();
   }
 
   function cancel() {
     if (phase === 'ready') {
       line('Command cancelled. Your setup is unchanged.', 'muted');
-      shell(setupCommand);
+      shell();
       return;
     }
     stopTimers();
@@ -701,10 +754,19 @@
     line(changed ? 'WARNING: Setup cancelled. Completed installations were kept.' : 'WARNING: Setup cancelled. No changes were made.', 'warning');
     line(`Run ${setupCommand} whenever you want to continue.`, 'muted');
     setPhase(changed ? 'blocked' : 'command', changed ? 'Cancelled; completed items retained' : 'Cancelled without changes');
-    shell(setupCommand);
+    shell();
   }
 
   $('environment').addEventListener('change', reset);
+  document.querySelectorAll('#extension-state [data-state]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      extensionState = tab.dataset.state;
+      document.querySelectorAll('#extension-state [data-state]').forEach((item) => {
+        item.setAttribute('aria-selected', String(item === tab));
+      });
+      reset();
+    });
+  });
   $('reset-demo').addEventListener('click', reset);
   document.querySelectorAll('[data-key]').forEach((button) => {
     button.addEventListener('click', () => terminal.sendKey(button.dataset.key));
