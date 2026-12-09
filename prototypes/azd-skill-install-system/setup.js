@@ -6,30 +6,37 @@
   const assistantTools = [
     { id: 'azure-skills', name: 'Azure skills', detail: 'Guidance for building AI apps.' },
     { id: 'foundry-skills', name: 'Foundry skills', detail: 'Guidance for working with Foundry.' },
-    { id: 'foundry', name: 'Foundry MCP (Preview)', detail: 'Work with models and agents.' },
     { id: 'azure', name: 'Azure MCP', detail: 'Connect your assistant to Azure.' },
   ].map((item) => ({ ...item, kind: 'assistant' }));
-  const foundryExtensions = [
-    { id: 'azure.ai.agents', name: 'Foundry agents' },
-    { id: 'azure.ai.connections', name: 'Foundry Connections' },
-    { id: 'azure.ai.inspector', name: 'Foundry Agent Inspector' },
-    { id: 'azure.ai.projects', name: 'Foundry Projects' },
-    { id: 'azure.ai.routines', name: 'Foundry Routines' },
-    { id: 'azure.ai.skills', name: 'Foundry skills' },
-    { id: 'azure.ai.toolboxes', name: 'Foundry Toolboxes' },
-  ].map((item) => ({ ...item, kind: 'extension', detail: item.id }));
-  const tools = [...assistantTools, ...foundryExtensions];
-  const toolGroups = [
+  const foundryCli = {
+    id: 'microsoft.foundry', name: 'Foundry CLI', kind: 'extension',
+    detail: 'Build and manage AI agents from your terminal.',
+  };
+  const foundryCliLabel = `${foundryCli.name} (${foundryCli.id})`;
+  const foundryCliStates = {
+    missing: { review: 'Will install for azd', progress: 'Installing' },
+    current: { status: 'Up to date', review: 'Already installed for azd' },
+    updates: { status: 'Update available', review: 'Update for azd', progress: 'Updating' },
+    partial: {
+      status: 'Some components installed; update available',
+      review: 'Install missing components and apply updates',
+      progress: 'Installing and updating',
+    },
+  };
+  const tools = [...assistantTools, foundryCli];
+  const groupChoices = [
     {
-      id: 'azure-skills-plugin', name: 'Azure Skills Plugin',
-      detail: 'Azure skills, Foundry skills, Foundry MCP, Azure MCP',
+      id: 'azure-skills-plugin', label: 'Azure Skills Plugin',
+      detail: assistantTools.map((item) => item.name).join(', '),
       members: assistantTools.map((item) => item.id),
     },
-    {
-      id: 'foundry-extensions', name: 'Foundry extensions',
-      detail: `${foundryExtensions.length} azd extensions for Foundry`,
-      members: foundryExtensions.map((item) => item.id),
-    },
+    { id: foundryCli.id, label: foundryCliLabel, detail: foundryCli.detail },
+  ];
+  const toolChoices = [
+    ...assistantTools.map((item) => ({
+      id: item.id, label: item.name, detail: item.detail, group: 'Coding-agent skills and MCP',
+    })),
+    { id: foundryCli.id, label: foundryCliLabel, group: 'Azure Developer CLI' },
   ];
   const hosts = { copilot: 'GitHub Copilot CLI', claude: 'Claude Code' };
   const assistantChoices = [
@@ -45,8 +52,6 @@
   const stages = ['choose', 'install'];
   const timers = new Set();
   const inventory = new Map();
-  const sharedTools = new Set();
-  const outdatedTools = new Set();
   let selected = new Set(tools.map((item) => item.id));
   let assistantMode = 'both';
   let scope = 'user';
@@ -56,6 +61,7 @@
   let installedThisRun = 0;
   let currentPlan = [];
   let extensionState = 'updates';
+  let foundryState = 'missing';
 
   function node(tag, text, className) {
     const element = document.createElement(tag);
@@ -318,7 +324,7 @@
     $('continue-button').disabled = busy;
     $('target-status').textContent = components().some((item) => item.kind === 'assistant')
       ? `${assistantChoice().label} | ${scope === 'project' ? 'Project level' : 'User level'}`
-      : 'Foundry extensions for azd | Shared installation';
+      : 'Foundry CLI for azd | Shared installation';
   }
 
   function assistantChoice() {
@@ -332,13 +338,6 @@
   function isInstalled(item, assistant) {
     return Boolean(inventory.get(inventoryKey(assistant))?.has(item.id) ||
       (scope === 'project' && inventory.get(inventoryKey(assistant, 'user'))?.has(item.id)));
-  }
-
-  function isCurrent(item) {
-    if (item.kind === 'extension') {
-      return sharedTools.has(item.id) && !outdatedTools.has(item.id);
-    }
-    return assistantChoice().targets.every((assistant) => isInstalled(item, assistant));
   }
 
   function components() {
@@ -355,8 +354,6 @@
     terminal.clear();
     $('transcript').replaceChildren();
     inventory.clear();
-    sharedTools.clear();
-    outdatedTools.clear();
     selected = new Set(tools.map((item) => item.id));
     assistantMode = 'both';
     scope = 'user';
@@ -364,20 +361,16 @@
     currentPlan = [];
     environment = {
       node: $('environment').value !== 'runtime',
-      foundryConnected: $('environment').value !== 'connection',
     };
-    if ($('environment').value === 'existing') {
+    const existing = $('environment').value === 'existing';
+    foundryState = existing ? extensionState : 'missing';
+    if (existing) {
       const pluginScope = extensionState === 'current' ? 'project' : 'user';
       Object.keys(hosts).forEach((assistant) => {
         inventory.set(inventoryKey(assistant, pluginScope), new Set(assistantTools.map((item) => item.id)));
       });
-      const installedCount = extensionState === 'partial' ? 4 : foundryExtensions.length;
-      foundryExtensions.slice(0, installedCount).forEach((item) => sharedTools.add(item.id));
-      if (extensionState === 'updates') ['azure.ai.agents', 'azure.ai.toolboxes'].forEach((id) => outdatedTools.add(id));
-      if (extensionState === 'partial') outdatedTools.add('azure.ai.agents');
     }
-    $('extension-state').hidden = $('environment').value !== 'existing';
-    $('restore-connection').hidden = true;
+    $('extension-state').hidden = !existing;
     setPhase('command', 'Ready to start');
     shell(setupCommand);
   }
@@ -398,52 +391,27 @@
 
   function start(target) {
     installedThisRun = 0;
-    $('restore-connection').hidden = true;
     assistantMode = target || assistantMode;
-    const hasExtensionChanges = foundryExtensions.some((item) => !isCurrent(item));
-    selected = new Set(tools.filter((item) => item.kind !== 'extension' || hasExtensionChanges).map((item) => item.id));
+    selected = new Set(tools.filter((item) => item.kind !== 'extension' || foundryState !== 'current').map((item) => item.id));
     setPhase('detect', 'Checking your environment');
     chooseWorkflow();
   }
 
-  const groupChoices = toolGroups.map((group) => ({ id: group.id, label: group.name, detail: group.detail, members: group.members }));
-  const toolChoices = tools.map((item) => item.kind === 'extension'
-    ? { id: item.id, label: `${item.name} (${item.id})`, group: 'Foundry extensions for azd' }
-    : { id: item.id, label: item.name, detail: item.detail, group: 'Coding-agent skills and MCP' });
   const hostChoices = Object.keys(hosts).map((id) => ({ id, label: hosts[id] }));
-
-  function toolDetail(choice, checked) {
-    const ids = choice.members || [choice.id];
-    const items = ids.map((id) => tools.find((tool) => tool.id === id));
-    const selectedCount = ids.filter((id) => checked.has(id)).length;
-    const hideExtensionCount = choice.members && $('environment').value === 'existing' &&
-      items.every((item) => item.kind === 'extension');
-    const details = hideExtensionCount ? [] : [choice.detail];
-    if (choice.members && selectedCount && selectedCount < ids.length) details.push(`${selectedCount} of ${ids.length} selected`);
-    if (sharedTools.size && items.every((item) => item.kind === 'extension')) {
-      const installed = items.filter((item) => sharedTools.has(item.id)).length;
-      const updates = items.filter((item) => outdatedTools.has(item.id)).length;
-      if (ids.length === 1) details.push(updates ? 'Update available' : installed ? 'Installed' : 'Not installed');
-      else if (installed === ids.length && !updates) details.push('All installed');
-      else {
-        if (installed < ids.length) details.push(`${installed} of ${ids.length} installed`);
-        if (updates) details.push(`${updates} update${updates > 1 ? 's' : ''} available`);
-      }
-    }
-    return details.filter(Boolean).join(' | ');
-  }
 
   function chooseWorkflow() {
     const message = 'What would you like to install?';
     setPhase('choose', 'Choose your tools, then press Enter to continue');
     terminal.multiSelect(message, groupChoices, selected, finishSelection, {
-      describe: toolDetail,
+      describe: (choice) => choice.id === foundryCli.id
+        ? [choice.detail, foundryCliStates[foundryState].status].filter(Boolean).join(' | ')
+        : choice.detail,
       actionLabel: 'Select individual tools',
       onAction: () => {
         selected = new Set();
         terminal.answer(message, 'Select individual tools');
         setPhase('choose', 'Choose individual tools, then press Enter to continue');
-        terminal.multiSelect('Which tools would you like to install?', toolChoices, selected, finishSelection, { describe: toolDetail });
+        terminal.multiSelect('Which tools would you like to install?', toolChoices, selected, finishSelection);
         terminal.focus();
       },
     });
@@ -454,7 +422,7 @@
     selected = values;
     if (components().some((item) => item.kind === 'assistant')) chooseAssistants();
     else {
-      line('Foundry extensions install for azd, independent of coding assistant and project scope.', 'muted');
+      line('Foundry CLI installs for azd and is available across projects.', 'muted');
       reviewSetup();
     }
   }
@@ -462,7 +430,7 @@
   function chooseAssistants() {
     setPhase('configure', 'Choose coding assistants, then press Enter to continue');
     if (components().some((item) => item.kind === 'extension')) {
-      line('Foundry extensions install for azd. The next questions apply to skills and MCP only.', 'muted');
+      line('The next questions apply to skills and MCP only. Foundry CLI installs for azd.', 'muted');
     }
     terminal.multiSelect('Which coding assistants should use these tools?', hostChoices, new Set(assistantChoice().targets), (values) => {
       assistantMode = assistantChoices.find((choice) => choice.targets.length === values.size &&
@@ -486,7 +454,8 @@
   function plan() {
     const items = components().map((item) => {
       if (item.kind === 'extension') {
-        return { ...item, existing: isCurrent(item), update: outdatedTools.has(item.id) };
+        const { review, progress } = foundryCliStates[foundryState];
+        return { ...item, existing: foundryState === 'current', review, progress };
       }
       const targets = assistantChoice().targets.filter((assistant) => !isInstalled(item, assistant));
       return { ...item, targets, existing: targets.length === 0 };
@@ -507,8 +476,8 @@
       return;
     }
 
-    const freshInstall = !currentPlan.some((item) => item.existing) &&
-      changes.every((item) => !item.update);
+    const freshInstall = currentPlan.every((item) => !item.existing &&
+      (item.kind !== 'extension' || item.progress === 'Installing'));
     const extensionsOnly = changes.every((item) => item.kind === 'extension');
     if (freshInstall || extensionsOnly) {
       beginInstall();
@@ -521,12 +490,7 @@
       if (item.id === 'node') {
         line('  Node.js runtime: Install system-wide (required for Azure MCP)', 'muted');
       } else if (item.kind === 'extension') {
-        const status = item.update
-          ? `Update for azd: ${item.name} (${item.id})`
-          : item.existing
-            ? `Already installed for azd: ${item.name} (${item.id})`
-            : `Will install for azd: ${item.name} (${item.id})`;
-        line(`  ${status}`, item.existing ? 'muted' : undefined);
+        line(`  ${foundryCliLabel}: ${item.review}`, item.existing ? 'muted' : undefined);
       } else {
         line(`  ${item.name}`, 'muted');
         assistantChoice().targets.forEach((assistant) => {
@@ -578,17 +542,7 @@
     busy = true;
     $('terminal-screen').focus({ preventScroll: true });
     setPhase('install', 'Installing your approved setup');
-    const queue = currentPlan.filter((item) => !item.existing);
     const existingScenario = $('environment').value === 'existing';
-    if (!queue.length) {
-      busy = false;
-      line('Nothing to install.', 'heading');
-      verifyConnection();
-      return;
-    }
-    const sectionAction = (items) => items.every((item) => item.update)
-      ? 'Updating'
-      : items.some((item) => item.update) ? 'Installing and updating' : 'Installing';
     const steps = [];
     const pluginItems = currentPlan.filter((item) => item.kind === 'assistant' || item.id === 'node');
     const pluginQueue = pluginItems.filter((item) => !item.existing);
@@ -603,36 +557,18 @@
         ? 'Installing Node.js runtime'
         : pluginQueue.length ? `Installing ${pluginLabel}` : pluginLabel });
       pluginItems.forEach((item) => steps.push(item.existing
-        ? { skip: existingScenario ? `${item.name} (already installed)` : `${installationLabel(item)} is already available` }
+        ? { skip: existingScenario ? `${item.name} (already installed)` : `${item.name} is already available` }
         : { item }));
     }
-    const extensionItems = currentPlan.filter((item) => item.kind === 'extension');
-    const extensionQueue = extensionItems.filter((item) => !item.existing);
-    if (extensionItems.length) {
-      if (pluginItems.length) steps.push({ blank: true });
-      steps.push({ heading: extensionQueue.length
-        ? `${sectionAction(extensionQueue)} Foundry extensions for azd`
-        : 'Foundry extensions for azd' });
-      extensionQueue.forEach((item) => steps.push({ item }));
-      const upToDate = extensionItems.length - extensionQueue.length;
-      if (upToDate) {
-        steps.push({ skip: !extensionQueue.length
-          ? 'Foundry extensions (all up to date)'
-          : `${upToDate} extension${upToDate > 1 ? 's' : ''} already up to date` });
-      }
-    }
+    const foundryItem = currentPlan.find((item) => item.kind === 'extension');
+    if (foundryItem) steps.push({ item: foundryItem });
     const next = (index) => {
       if (index >= steps.length) {
         busy = false;
-        verifyConnection();
+        ready();
         return;
       }
       const step = steps[index];
-      if (step.blank) {
-        line('');
-        next(index + 1);
-        return;
-      }
       if (step.heading) {
         line(step.heading, 'heading');
         next(index + 1);
@@ -644,16 +580,22 @@
         return;
       }
       const item = step.item;
+      if (item.existing) {
+        line(`(-) Skipped: ${foundryCliLabel} (up to date)`, 'muted');
+        next(index + 1);
+        return;
+      }
       const target = item.kind === 'extension'
-        ? installationLabel(item)
+        ? foundryCliLabel
         : item.targets ? item.name
         : `${item.name}${scope === 'project' ? ' (user level)' : ''}`;
-      const label = `${item.update ? 'Updating' : 'Installing'} ${target}`;
-      const doneLabel = label;
+      const label = `${item.progress || 'Installing'} ${target}`;
+      const indent = item.kind === 'extension' ? '' : '  ';
       const progress = node('div', '', 'terminal-line spinner');
       const bar = node('span', '', 'spinner-bar');
       progress.dataset.label = label;
-      progress.append('  ', bar, ` ${label}`);
+      progress.dataset.indent = indent;
+      progress.append(indent, bar, ` ${label}`);
       $('transcript').append(progress);
       terminal.scroll();
       let frame = 0;
@@ -664,10 +606,7 @@
         window.clearInterval(spinner);
         spinner = null;
         if (item.id === 'node') environment.node = true;
-        else if (item.kind === 'extension') {
-          sharedTools.add(item.id);
-          outdatedTools.delete(item.id);
-        }
+        else if (item.kind === 'extension') foundryState = 'current';
         else {
           item.targets.forEach((assistant) => {
             const key = inventoryKey(assistant);
@@ -676,7 +615,7 @@
           });
         }
         installedThisRun++;
-        progress.replaceChildren('  ', node('span', '(\u2713) Done:', 'success'), ` ${doneLabel}`);
+        progress.replaceChildren(indent, node('span', '(\u2713) Done:', 'success'), ` ${label}`);
         progress.className = 'terminal-line';
         next(index + 1);
       }, 250);
@@ -684,50 +623,17 @@
     next(0);
   }
 
-  function installationLabel(item) {
-    return item.kind === 'extension' ? `${item.name} (${item.id})` : item.name;
-  }
-
-  function verifyConnection() {
-    if (selected.has('foundry') && !environment.foundryConnected) {
-      line('  (x) Failed: Connecting to Foundry MCP', 'error');
-      line('  Foundry MCP did not respond. Check that your Foundry project is reachable.', 'error');
-      line('WARNING: Your tools are installed, but the Foundry connection needs attention.', 'warning');
-      $('restore-connection').hidden = false;
-      recovery();
-      return;
-    }
-    ready();
-  }
-
-  function recovery() {
-    setPhase('blocked', 'Foundry connection needs attention');
-    terminal.select('How would you like to continue?', [
-      { value: 'retry', label: 'Check the connection again' },
-      { value: 'finish', label: 'Finish for now' },
-    ], (value) => {
-      if (value === 'retry') verifyConnection();
-      else {
-        line('WARNING: Setup is incomplete. Restore the Foundry connection, then run setup again.', 'warning');
-        shell();
-      }
-    });
-    terminal.focus();
-  }
-
   function ready() {
-    $('restore-connection').hidden = true;
     const extensionsOnly = components().every((item) => item.kind === 'extension');
-    setPhase('ready', extensionsOnly ? 'Foundry extensions ready for azd' : 'Ready to build on Azure');
+    setPhase('ready', extensionsOnly ? 'Foundry CLI ready for azd' : 'Ready to build on Azure');
     line('');
-    line(extensionsOnly ? 'SUCCESS: Your selected azd Foundry extensions are ready.' : 'SUCCESS: Your selected tools are ready.', 'success');
+    line(extensionsOnly ? 'SUCCESS: Foundry CLI is ready.' : 'SUCCESS: Your selected tools are ready.', 'success');
     if (extensionsOnly) {
       line('Run azd extension list to see your installed extensions.', 'muted');
       shell();
       return;
     }
-    const hasAny = (...ids) => ids.some((id) => selected.has(id));
-    const suggestion = hasAny('foundry-skills', 'foundry') || foundryExtensions.some((item) => selected.has(item.id))
+    const suggestion = selected.has('foundry-skills') || selected.has(foundryCli.id)
       ? 'Create a Foundry agent that answers questions from the docs in this repo, then deploy it with azd.'
       : 'Add a PostgreSQL database to this app and deploy it to Azure Container Apps with azd.';
     line('');
@@ -747,7 +653,7 @@
     stopTimers();
     terminal.clear();
     $('transcript').querySelectorAll('.spinner').forEach((item) => {
-      item.textContent = `  (-) Skipped: ${item.dataset.label}`;
+      item.textContent = `${item.dataset.indent}(-) Skipped: ${item.dataset.label}`;
       item.className = 'terminal-line muted';
     });
     const changed = installedThisRun > 0;
@@ -776,13 +682,6 @@
       event.preventDefault();
       cancel();
     }
-  });
-  $('restore-connection').addEventListener('click', () => {
-    environment.foundryConnected = true;
-    $('restore-connection').hidden = true;
-    line('Demo environment: Foundry endpoint is reachable again. Recheck to verify.', 'muted');
-    $('flow-status').textContent = 'Connection restored in demo; recheck to verify';
-    terminal.focus();
   });
   reset();
 })();

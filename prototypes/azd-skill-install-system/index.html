@@ -31,7 +31,7 @@
         <option value="fresh">First setup</option>
         <option value="existing">Already configured</option>
       </select>
-      <div id="extension-state" class="state-tabs" role="tablist" aria-label="Foundry extension state" hidden>
+      <div id="extension-state" class="state-tabs" role="tablist" aria-label="Foundry CLI installation state" hidden>
         <button type="button" role="tab" data-state="current" aria-selected="false">All up to date</button>
         <button type="button" role="tab" data-state="updates" aria-selected="true">Some need updates</button>
         <button type="button" role="tab" data-state="partial" aria-selected="false">Some installed</button>
@@ -69,7 +69,6 @@
             <button type="button" id="continue-button" data-key="Enter">Run command</button>
           </div>
         </div>
-        <button id="restore-connection" class="restore-button" type="button" hidden>Simulate Foundry connection restored</button>
       </section>
     </div>
     <footer><span>Proposed command and setup behavior. Not a shipping azd feature.</span><span>Skills guide the assistant. MCP connects its tools.</span></footer>
