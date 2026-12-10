@@ -33,7 +33,8 @@
     { id: foundryCli.id, label: foundryCliLabel, detail: foundryCli.detail },
   ];
   const toolChoices = [
-    ...assistantTools.map((item) => ({ id: item.id, label: item.name })),
+    ...['azure', 'azure-skills', 'foundry-skills'].map((id) => assistantTools.find((item) => item.id === id))
+      .map((item) => ({ id: item.id, label: item.name })),
     { id: foundryCli.id, label: foundryCliLabel },
   ];
   const hosts = { copilot: 'GitHub Copilot CLI', claude: 'Claude Code' };
