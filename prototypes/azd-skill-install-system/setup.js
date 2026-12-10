@@ -2,7 +2,7 @@
   'use strict';
 
   const $ = (id) => document.getElementById(id);
-  const setupCommand = 'azd tool install ai-dev';
+  const setupCommand = 'azd install ai-dev';
   const assistantTools = [
     { id: 'azure-skills', name: 'Azure skills', detail: 'Guidance for building AI apps.' },
     { id: 'foundry-skills', name: 'Foundry skills', detail: 'Guidance for working with Foundry.' },
@@ -376,7 +376,7 @@
   }
 
   function handleCommand(command) {
-    const match = command.match(/^azd tool install ai-dev(?: --agent (copilot|claude))?$/);
+    const match = command.match(/^azd install ai-dev(?: --agent (copilot|claude))?$/);
     if (match) {
       start(match[1]);
     } else if (command === 'clear' || command === 'cls') {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="A unified, opt-in setup for AI and agent development: Azure skills, MCP, and Foundry tooling through azd tool install ai.">
+<meta name="description" content="A unified, opt-in setup for AI and agent development: Azure skills, MCP, and Foundry tooling through azd install ai-dev.">
 <meta name="color-scheme" content="dark">
 <title>One command. Ready to build AI. — azd × Azure Skills</title>
 <style id="embedded-fonts">
@@ -430,7 +430,7 @@ body.editing [data-edit]:focus { outline: 2px solid var(--teal); }
     <div class="terminal hero-terminal reveal delay-2" data-panel>
         <div class="terminal-bar"><span>A proposed starting point</span><span>01</span></div>
         <div class="terminal-body">
-            <code><span class="teal">$</span> azd tool install ai</code>
+            <code><span class="teal">$</span> azd install ai-dev</code>
             <div class="terminal-outcome"><div><span class="teal">01</span> Choose your workflow</div><div><span class="teal">02</span> Connect skills, MCP, and tools</div><div><span class="teal">03</span> Verify readiness</div></div>
         </div>
     </div>
@@ -498,7 +498,7 @@ body.editing [data-edit]:focus { outline: 2px solid var(--teal); }
     <h2 class="reveal" id="title-4" data-edit>Borrow the outcome. Not another installer.</h2>
     <div class="comparison reveal delay-1" data-panel>
         <div class="comparison-panel"><span class="pill">AWS / documented today</span><h3 data-edit>Set up an assistant for AWS.</h3><div class="comparison-command"><code>aws configure agent-toolkit</code></div><div class="flow-list"><div><span>01</span><span>Detect supported coding assistants</span></div><div><span>02</span><span>Install default AWS skills</span></div><div><span>03</span><span>Configure the AWS MCP connection</span></div></div></div>
-        <div class="comparison-panel proposed"><span class="pill">azd / proposal</span><h3 data-edit>Set up for AI + agent development.</h3><div class="comparison-command teal"><code>azd tool install ai</code></div><div class="flow-list"><div><span>01</span><span>Reuse existing tools and plugin installers</span></div><div><span>02</span><span>Connect skills, MCP, and agent tooling</span></div><div><span>03</span><span>Explain what is ready and what remains</span></div></div></div>
+        <div class="comparison-panel proposed"><span class="pill">azd / proposal</span><h3 data-edit>Set up for AI + agent development.</h3><div class="comparison-command teal"><code>azd install ai-dev</code></div><div class="flow-list"><div><span>01</span><span>Reuse existing tools and plugin installers</span></div><div><span>02</span><span>Connect skills, MCP, and agent tooling</span></div><div><span>03</span><span>Explain what is ready and what remains</span></div></div></div>
     </div>
     <p class="benchmark-note reveal delay-2" data-edit>The differentiator is a clear customer outcome—not merely a shorter command.</p>
     <aside class="speaker-notes" hidden>
@@ -515,13 +515,13 @@ body.editing [data-edit]:focus { outline: 2px solid var(--teal); }
     <header class="slide-header"><span>Hiyo Shin · Senior Designer, CoreAI</span><span class="context">Proposed / not implemented</span></header>
     <p class="eyebrow reveal">Build on a familiar command</p>
     <h2 class="reveal" id="title-5" data-edit>One intent. One recommended bundle.</h2>
-    <div class="command-hero reveal delay-1" data-panel><code><span class="teal">$</span> azd tool install <span class="teal">ai</span></code></div>
+    <div class="command-hero reveal delay-1" data-panel><code><span class="teal">$</span> azd install <span class="teal">ai-dev</span></code></div>
     <p class="hero-statement reveal delay-2"><span data-edit>“Get my environment</span><br><span class="teal" data-edit>ready to build AI apps and agents.”</span></p>
     <div class="principles reveal delay-3"><div class="principle" data-edit>Explicit and opt-in</div><div class="principle" data-edit>Workflow-aware</div><div class="principle" data-edit>Safe to run again</div></div>
     <aside class="speaker-notes" hidden>
-        <p>Conceptually, ai is a named curated bundle or recipe resolved through the existing tool installation system. This is a product direction, not a finalized command specification.</p>
+        <p>Conceptually, ai-dev is a named curated bundle or recipe resolved through the existing tool installation system. This is a product direction, not a finalized command specification.</p>
         <p>The goal is an environment ready for AI and agent development, not merely an assistant configured for Azure work. Azure skills and MCP provide guidance and tool access; Foundry extensions and relevant skills support building and managing agents. Select the components needed for the development workflow rather than installing every package containing AI in its name. Existing individual tool install commands remain available.</p>
-        <p>A fast path could support azd tool install ai --agent copilot or --agent claude. Exact flags, aliases, bundle identity, update behavior, and scripting semantics need design and compatibility review before implementation.</p>
+        <p>A fast path could support azd install ai-dev --agent copilot or --agent claude. Exact flags, aliases, bundle identity, update behavior, and scripting semantics need design and compatibility review before implementation.</p>
         <p>Skills enhance an assistant's guidance and tool use. They are not a prerequisite for ordinary azd init, provision, or deploy commands.</p>
     </aside>
 </section>
@@ -576,7 +576,7 @@ body.editing [data-edit]:focus { outline: 2px solid var(--teal); }
         <div class="terminal demo-terminal">
             <div class="terminal-bar"><span>Illustration only / no commands are run</span><span id="demoCount">1 / 5</span></div>
             <div class="terminal-body" id="demoOutput" aria-live="polite">
-                <p class="prompt-line"><span class="teal">$</span> azd tool install ai</p>
+                <p class="prompt-line"><span class="teal">$</span> azd install ai-dev</p>
                 <h3>Checking your coding assistants</h3>
                 <p class="demo-line">✓ Copilot CLI detected</p>
                 <p class="demo-line">✓ Claude Code detected</p>
@@ -602,7 +602,7 @@ body.editing [data-edit]:focus { outline: 2px solid var(--teal); }
     <div class="discovery reveal delay-1" data-panel>
         <div><div class="entry-node"><h3 data-edit>After azd installation</h3><p data-edit>If a supported assistant is detected, surface the AI bundle.</p></div><div class="entry-node"><h3 data-edit>After an azd upgrade</h3><p data-edit>Offer when useful and not already configured—not every upgrade.</p></div></div>
         <div class="arrow-join" aria-hidden="true">→</div>
-        <div class="discovery-prompt"><span class="pill">Optional next step</span><p class="question"><span data-edit>Copilot CLI detected.</span><br><span data-edit>Get ready to build AI apps and agents.</span></p><code>azd tool install ai</code><p class="small" style="margin-top:24px" data-edit>Show an actionable suggestion. Install only after explicit consent.</p></div>
+        <div class="discovery-prompt"><span class="pill">Optional next step</span><p class="question"><span data-edit>Copilot CLI detected.</span><br><span data-edit>Get ready to build AI apps and agents.</span></p><code>azd install ai-dev</code><p class="small" style="margin-top:24px" data-edit>Show an actionable suggestion. Install only after explicit consent.</p></div>
     </div>
     <div class="init-rail reveal delay-2" data-panel>
         <div class="init-rule"><strong data-edit>Ordinary azd init</strong><p data-edit>Keep application initialization focused. No general tool-install detour.</p></div>
@@ -656,7 +656,7 @@ body.editing [data-edit]:focus { outline: 2px solid var(--teal); }
     <p class="measurement reveal delay-3" data-edit>Measure time to the first AI/agent development task, completion, and recovery—not package count.</p>
     <aside class="speaker-notes" hidden>
         <p>The meeting ask is alignment on a direction and a bounded prototype, not approval of a finished technical specification. Suggested owners and responsibilities on the slide are a starting point for discussion.</p>
-        <p>Questions to resolve: What does ai mean in the catalog? Which supported assistants belong in the first release? What MCP configuration is actually included by each distribution route? How do we represent partial readiness and ownership for update/uninstall? Which azd installation methods can support detection and a nonblocking offer?</p>
+        <p>Questions to resolve: What does ai-dev mean in the catalog? Which supported assistants belong in the first release? What MCP configuration is actually included by each distribution route? How do we represent partial readiness and ownership for update/uninstall? Which azd installation methods can support detection and a nonblocking offer?</p>
         <p>Start with customers who already use an assistant, but include a guided path for newcomers. Validate tasks with existing Copilot users, existing Claude users, users with both, and users with none. Include missing prerequisites, offline/restricted environments, existing configuration, and unattended execution.</p>
         <p>Measure setup completion and time to the first AI or agent development task. Validate whether skills, MCP, and Foundry tooling help customers build and manage an AI application or agent, rather than measuring only assistant configuration. New telemetry would need the repository's normal documentation and privacy review; do not collect prompts, resource names, or configuration contents.</p>
         <p>For broader host support, evaluate the existing Azure Skills distribution and native host installers, including APM where appropriate, rather than inventing a second packaging standard. Any project-versus-user scope and ownership semantics need explicit agreement.</p>
@@ -1004,7 +1004,7 @@ class SlidePresentation {
         const marker = document.createElement("span");
         marker.className = "teal";
         marker.textContent = "$";
-        command.append(marker, document.createTextNode(" azd tool install ai"));
+        command.append(marker, document.createTextNode(" azd install ai-dev"));
         const title = document.createElement("h3");
         title.textContent = step.title;
         const lines = step.lines.map(text => {
