@@ -449,7 +449,7 @@
   function chooseScope() {
     setPhase('scope', 'Choose an install location, then review the changes');
     const options = scopeChoices.map((choice) => ({ value: choice.value, label: choice.label }));
-    terminal.select(`Where should we install ${assistantSubject()}?`, options, (value) => {
+    terminal.select(`Which location should ${assistantSubject()} be installed in?`, options, (value) => {
       scope = value;
       currentPlan = plan();
       reviewSetup();
