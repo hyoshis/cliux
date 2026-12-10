@@ -550,24 +550,25 @@
     setPhase('install', 'Installing your approved setup');
     const existingScenario = $('environment').value === 'existing';
     const steps = [];
-    const pluginItems = currentPlan.filter((item) => item.kind === 'assistant' || item.id === 'node');
+    const pluginItems = currentPlan.filter((item) => item.kind === 'assistant');
     const pluginQueue = pluginItems.filter((item) => !item.existing);
+    const nodeItem = currentPlan.find((item) => item.id === 'node' && !item.existing);
+    if (nodeItem) steps.push({ items: [nodeItem], label: `Installing ${nodeItem.name}${scope === 'project' ? ' (user level)' : ''}` });
     if (pluginItems.length) {
-      const hasPlugin = pluginItems.some((item) => item.kind === 'assistant');
       const expandsScope = scope === 'user' && pluginQueue.some((item) =>
-        item.kind === 'assistant' && item.targets.some((assistant) =>
-          inventory.get(inventoryKey(assistant, 'project'))?.has(item.id)));
+        item.targets.some((assistant) => inventory.get(inventoryKey(assistant, 'project'))?.has(item.id)));
       const scopeChange = expandsScope ? ' (project level \u2192 user level)' : '';
       const pluginLabel = `Azure Skills Plugin (1.2.0) for ${assistantChoice().label}${scopeChange}`;
-      steps.push({ heading: !hasPlugin
-        ? 'Installing Node.js runtime'
-        : pluginQueue.length ? `Installing ${pluginLabel}` : pluginLabel });
-      pluginItems.forEach((item) => steps.push(item.existing
-        ? { skip: existingScenario ? `${item.name} (already installed)` : `${item.name} is already available` }
-        : { item }));
+      steps.push(pluginQueue.length
+        ? { items: pluginQueue, label: `Installing ${pluginLabel}` }
+        : { skip: `${pluginLabel} (${existingScenario ? 'already installed' : 'already available'})` });
     }
     const foundryItem = currentPlan.find((item) => item.kind === 'extension');
-    if (foundryItem) steps.push({ item: foundryItem });
+    if (foundryItem) {
+      steps.push(foundryItem.existing
+        ? { skip: `${foundryCliLabel} (up to date)` }
+        : { items: [foundryItem], label: `${foundryItem.progress || 'Installing'} ${foundryCliLabel}` });
+    }
     const next = (index) => {
       if (index >= steps.length) {
         busy = false;
@@ -575,28 +576,13 @@
         return;
       }
       const step = steps[index];
-      if (step.heading) {
-        line(step.heading, 'heading');
-        next(index + 1);
-        return;
-      }
       if (step.skip) {
-        line(`  (-) Skipped: ${step.skip}`, 'muted');
+        line(`(-) Skipped: ${step.skip}`, 'muted');
         next(index + 1);
         return;
       }
-      const item = step.item;
-      if (item.existing) {
-        line(`(-) Skipped: ${foundryCliLabel} (up to date)`, 'muted');
-        next(index + 1);
-        return;
-      }
-      const target = item.kind === 'extension'
-        ? foundryCliLabel
-        : item.targets ? item.name
-        : `${item.name}${scope === 'project' ? ' (user level)' : ''}`;
-      const label = `${item.progress || 'Installing'} ${target}`;
-      const indent = item.kind === 'extension' ? '' : '  ';
+      const { label } = step;
+      const indent = '';
       const progress = node('div', '', 'terminal-line spinner');
       const bar = node('span', '', 'spinner-bar');
       progress.dataset.label = label;
@@ -611,16 +597,18 @@
       later(() => {
         window.clearInterval(spinner);
         spinner = null;
-        if (item.id === 'node') environment.node = true;
-        else if (item.kind === 'extension') foundryState = 'current';
-        else {
-          item.targets.forEach((assistant) => {
-            const key = inventoryKey(assistant);
-            if (!inventory.has(key)) inventory.set(key, new Set());
-            inventory.get(key).add(item.id);
-          });
-        }
-        installedThisRun++;
+        step.items.forEach((item) => {
+          if (item.id === 'node') environment.node = true;
+          else if (item.kind === 'extension') foundryState = 'current';
+          else {
+            item.targets.forEach((assistant) => {
+              const key = inventoryKey(assistant);
+              if (!inventory.has(key)) inventory.set(key, new Set());
+              inventory.get(key).add(item.id);
+            });
+          }
+          installedThisRun++;
+        });
         progress.replaceChildren(indent, node('span', '(\u2713) Done:', 'success'), ` ${label}`);
         progress.className = 'terminal-line';
         next(index + 1);
@@ -633,7 +621,7 @@
     const extensionsOnly = components().every((item) => item.kind === 'extension');
     setPhase('ready', extensionsOnly ? 'Foundry CLI ready for azd' : 'Ready to build on Azure');
     line('');
-    line(extensionsOnly ? 'SUCCESS: Foundry CLI is ready.' : 'SUCCESS: Your selected tools are ready.', 'success');
+    line(extensionsOnly ? 'SUCCESS: Foundry CLI is ready.' : 'SUCCESS: Your AI development tools are set up.', 'success');
     if (extensionsOnly) {
       line('Run azd extension list to see your installed extensions.', 'muted');
       shell();
