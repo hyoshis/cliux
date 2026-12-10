@@ -46,7 +46,7 @@ h1 { margin: 0; font-size: 34px; font-weight: 550; letter-spacing: -1px; line-he
 .state-tabs button { padding: 5px 12px; border: 0; border-radius: 4px; color: var(--secondary); }
 .state-tabs button:hover { background: var(--surface-hover); }
 .state-tabs button[aria-selected="true"] { background: var(--accent-tint); color: var(--accent); }
-.workspace { width: 100%; }
+.workspace { max-width: 960px; }
 .terminal-panel { min-width: 0; }
 .steps { display: flex; gap: 40px; list-style: none; margin: 0; padding: 0 0 16px; color: var(--secondary); }
 .steps li { display: flex; align-items: center; gap: 8px; }
@@ -90,6 +90,8 @@ h1 { margin: 0; font-size: 34px; font-weight: 550; letter-spacing: -1px; line-he
 .azd-choice { white-space: pre-wrap; line-height: 1.65; overflow-wrap: anywhere; cursor: pointer; }
 .azd-choice:hover { background: #7dcfff0c; }
 .azd-choice.focused { background: #7dcfff0c; color: #7dcfff; }
+.azd-choice-list-stacked .azd-choice + .azd-choice { margin-top: 1.65em; }
+.azd-choice-list-stacked .azd-choice-detail { display: block; margin-inline-start: 8ch; }
 .azd-setting-label { color: #e2e5eb; font-weight: 600; white-space: pre-wrap; line-height: 1.65; }
 .azd-tool-action { display: block; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; line-height: 1.65; white-space: pre-wrap; text-align: left; cursor: pointer; }
 .azd-tool-action:hover { background: #7dcfff0c; }

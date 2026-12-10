@@ -10,7 +10,7 @@
   ].map((item) => ({ ...item, kind: 'assistant' }));
   const foundryCli = {
     id: 'microsoft.foundry', name: 'Foundry CLI', kind: 'extension',
-    detail: 'Build and manage AI agents from your terminal.',
+    detail: 'Build and manage Foundry agents from your terminal.',
   };
   const foundryCliLabel = `${foundryCli.name} (${foundryCli.id})`;
   const foundryCliStates = {
@@ -27,7 +27,7 @@
   const groupChoices = [
     {
       id: 'azure-skills-plugin', label: 'Azure Skills Plugin',
-      detail: assistantTools.map((item) => item.name).join(', '),
+      detail: 'Give your AI assistant Azure and Foundry skills and Azure MCP tools to help build AI applications.',
       members: assistantTools.map((item) => item.id),
     },
     { id: foundryCli.id, label: foundryCliLabel, detail: foundryCli.detail },
@@ -74,7 +74,7 @@
     const row = node('div', undefined, `azd-choice${focused ? ' focused' : ''}`);
     row.append(`  ${focused ? '>' : ' '} [`, node('span', checked ? '\u2713' : ' ', checked ? 'azd-check' : undefined), '] ',
       node('span', label, 'azd-label'));
-    if (detail) row.append(node('span', detail, 'azd-dim'));
+    if (detail) row.append(node('span', detail, 'azd-dim azd-choice-detail'));
     return row;
   }
 
@@ -114,7 +114,7 @@
     }
 
     // Mirrors azd pkg/ux MultiSelect: filter and None/All from 6 choices, 7 visible rows, labels as the answer.
-    multiSelect(message, choices, values, onSubmit, { onAction, actionLabel, describe } = {}) {
+    multiSelect(message, choices, values, onSubmit, { onAction, actionLabel, describe, stacked = false } = {}) {
       const filterable = choices.length >= 6;
       const displayCount = 7;
       const prompt = this.createPrompt(message, 'multi', '');
@@ -122,6 +122,7 @@
       const answer = node('span', '', 'azd-answer');
       prompt.row.append(answer);
       const list = node('div', undefined, 'azd-choice-list');
+      if (stacked) list.classList.add('azd-choice-list-stacked');
       list.id = `${prompt.id}-choices`;
       list.setAttribute('role', 'listbox');
       list.setAttribute('aria-label', message);
@@ -178,7 +179,8 @@
             list.append(section);
           }
           const detail = describe ? describe(choice, checked) : choice.detail;
-          const item = choiceRow(cursor === index, isOn(choice), choice.label.padEnd(width), detail);
+          const label = stacked ? choice.label : choice.label.padEnd(width);
+          const item = choiceRow(cursor === index, isOn(choice), label, detail);
           item.id = `${prompt.id}-choice-${index}`;
           item.setAttribute('role', 'option');
           item.setAttribute('aria-selected', String(isOn(choice)));
@@ -400,9 +402,10 @@
   const hostChoices = Object.keys(hosts).map((id) => ({ id, label: hosts[id] }));
 
   function chooseWorkflow() {
-    const message = 'What would you like to install?';
+    const message = 'What would you like to set up for AI development on Azure?';
     setPhase('choose', 'Choose your tools, then press Enter to continue');
     terminal.multiSelect(message, groupChoices, selected, finishSelection, {
+      stacked: true,
       describe: (choice) => choice.id === foundryCli.id
         ? [choice.detail, foundryCliStates[foundryState].status].filter(Boolean).join(' | ')
         : choice.detail,
