@@ -429,12 +429,16 @@
     }
   }
 
+  function assistantSubject() {
+    const items = components().filter((item) => item.kind === 'assistant');
+    if (items.length === assistantTools.length) return 'the Azure Skills Plugin';
+    const names = toolChoices.filter((choice) => items.some((item) => item.id === choice.id)).map((choice) => choice.label);
+    return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+  }
+
   function chooseAssistants() {
     setPhase('configure', 'Choose coding assistants, then press Enter to continue');
-    if (components().some((item) => item.kind === 'extension')) {
-      line('The next questions apply to skills and MCP only. Foundry CLI installs for azd.', 'muted');
-    }
-    terminal.multiSelect('Which coding assistants should use these tools?', hostChoices, new Set(assistantChoice().targets), (values) => {
+    terminal.multiSelect(`Which coding assistants should use ${assistantSubject()}?`, hostChoices, new Set(assistantChoice().targets), (values) => {
       assistantMode = assistantChoices.find((choice) => choice.targets.length === values.size &&
         choice.targets.every((value) => values.has(value))).value;
       chooseScope();
@@ -445,7 +449,7 @@
   function chooseScope() {
     setPhase('scope', 'Choose an install location, then review the changes');
     const options = scopeChoices.map((choice) => ({ value: choice.value, label: choice.label }));
-    terminal.select('Where should we install these tools?', options, (value) => {
+    terminal.select(`Where should we install ${assistantSubject()}?`, options, (value) => {
       scope = value;
       currentPlan = plan();
       reviewSetup();
