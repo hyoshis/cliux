@@ -90,7 +90,7 @@ h1 { margin: 0; font-size: 34px; font-weight: 550; letter-spacing: -1px; line-he
 .azd-choice { white-space: pre-wrap; line-height: 1.65; overflow-wrap: anywhere; cursor: pointer; }
 .azd-choice:hover { background: #7dcfff0c; }
 .azd-choice.focused { background: #7dcfff0c; color: #7dcfff; }
-.azd-choice-list-stacked .azd-choice + .azd-choice { margin-top: 1.65em; }
+.azd-choice-list-stacked .azd-choice + .azd-choice, .azd-choice-list-stacked + .terminal-line { margin-top: 1.65em; }
 .azd-choice-list-stacked .azd-choice-detail { display: block; margin-inline-start: 8ch; }
 .azd-setting-label { color: #e2e5eb; font-weight: 600; white-space: pre-wrap; line-height: 1.65; }
 .azd-tool-action { display: block; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; line-height: 1.65; white-space: pre-wrap; text-align: left; cursor: pointer; }
