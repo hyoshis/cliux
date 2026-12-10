@@ -112,9 +112,7 @@
     }
 
     // Mirrors azd pkg/ux MultiSelect: filter and None/All from 6 choices, 7 visible rows, labels as the answer.
-    multiSelect(message, choices, values, onSubmit, {
-      onAction, actionLabel, actionTop = false, actionButton = 'Select tools', describe, stacked = false,
-    } = {}) {
+    multiSelect(message, choices, values, onSubmit, { onAction, actionLabel, describe, stacked = false } = {}) {
       const filterable = choices.length >= 6;
       const displayCount = 7;
       const prompt = this.createPrompt(message, 'multi', '');
@@ -139,13 +137,10 @@
         prompt.input.readOnly = true;
         prompt.row.append(prompt.input);
       }
+      prompt.form.append(list);
       const action = onAction ? node('button', '', 'azd-tool-action') : null;
-      if (action) action.type = 'button';
-      if (action && actionTop) {
-        action.setAttribute('aria-label', actionLabel);
-        prompt.form.append(action, list);
-      } else prompt.form.append(list);
-      if (action && !actionTop) {
+      if (action) {
+        action.type = 'button';
         action.setAttribute('aria-label', `Or, ${actionLabel.toLowerCase()}`);
         const divider = node('div', '    \u2500\u2500 or \u2500\u2500', 'azd-dim terminal-line');
         divider.setAttribute('aria-hidden', 'true');
@@ -159,17 +154,15 @@
       let filtered = choices;
       let cursor = 0;
       let submitted = false;
-      const actionIndex = () => (actionTop ? -1 : filtered.length);
-      const minRow = () => (action && actionTop ? -1 : 0);
-      const maxRow = () => filtered.length - 1 + (action && !actionTop ? 1 : 0);
-      const actionFocused = () => action && cursor === actionIndex();
+      const actionFocused = () => action && cursor === filtered.length;
       const render = () => {
         const filter = filterable ? prompt.input.value.trim().toLowerCase() : '';
         filtered = choices.filter((choice, index) => !filter || String(index + 1) === filter ||
           [choice.label, choice.id, choice.detail || '', choice.group || ''].some((value) => value.toLowerCase().includes(filter)));
-        cursor = Math.max(minRow(), Math.min(cursor, maxRow()));
+        const rowCount = filtered.length + (action ? 1 : 0);
+        cursor = Math.max(0, Math.min(cursor, rowCount - 1));
         list.replaceChildren();
-        const focusIndex = Math.max(0, Math.min(cursor, filtered.length - 1));
+        const focusIndex = Math.min(cursor, filtered.length - 1);
         const start = Math.max(0, Math.min(focusIndex - Math.floor(displayCount / 2), filtered.length - displayCount));
         const end = Math.min(filtered.length, start + displayCount);
         if (start > 0) list.append(node('div', '  ...', 'azd-dim terminal-line'));
@@ -197,12 +190,12 @@
         });
         if (end < filtered.length) list.append(node('div', '  ...', 'azd-dim terminal-line'));
         answer.textContent = choices.filter(isOn).map((choice) => choice.label).join(', ');
-        if (cursor >= 0 && cursor < filtered.length) prompt.input.setAttribute('aria-activedescendant', `${prompt.id}-choice-${cursor}`);
+        if (cursor < filtered.length) prompt.input.setAttribute('aria-activedescendant', `${prompt.id}-choice-${cursor}`);
         else prompt.input.removeAttribute('aria-activedescendant');
         if (action) {
           action.textContent = `  ${actionFocused() ? '>' : ' '} ${actionLabel}`;
           action.classList.toggle('focused', actionFocused());
-          $('continue-button').textContent = actionFocused() ? actionButton : 'Continue';
+          $('continue-button').textContent = actionFocused() ? 'Select tools' : 'Continue';
         }
         const validation = !filtered.length ? 'No options found matching the filter'
           : submitted && !checked.size ? 'At least one option must be selected' : '';
@@ -215,23 +208,23 @@
         items.flatMap(ids).forEach((id) => (on ? checked.add(id) : checked.delete(id)));
       };
       const toggle = () => {
-        if (cursor < 0 || cursor >= filtered.length) return;
+        if (cursor >= filtered.length) return;
         const choice = filtered[cursor];
         setAll(!isOn(choice), [choice]);
         submitted = false;
         render();
       };
       const move = (key) => {
-        const rowCount = maxRow() - minRow() + 1;
+        const rowCount = filtered.length + (action ? 1 : 0);
         if (!rowCount) return;
-        cursor = minRow() + ((cursor - minRow() + (key === 'ArrowDown' ? 1 : -1) + rowCount) % rowCount);
+        cursor = (cursor + (key === 'ArrowDown' ? 1 : -1) + rowCount) % rowCount;
         render();
         if (actionFocused()) action.focus({ preventScroll: true });
         else this.focus();
       };
       if (action) {
         action.addEventListener('focus', () => {
-          cursor = actionIndex();
+          cursor = filtered.length;
           render();
         });
         action.addEventListener('click', () => onAction(new Set(checked)));
@@ -415,21 +408,11 @@
         ? [choice.detail, foundryCliStates[foundryState].status].filter(Boolean).join(' | ')
         : choice.detail,
       actionLabel: 'Select individual tools',
-      onAction: (previous) => {
+      onAction: () => {
         selected = new Set();
         terminal.answer(message, 'Select individual tools');
         setPhase('choose', 'Choose individual tools, then press Enter to continue');
-        const toolsMessage = 'Which tools would you like to install?';
-        terminal.multiSelect(toolsMessage, toolChoices, selected, finishSelection, {
-          actionTop: true,
-          actionLabel: '\u2190 Back',
-          actionButton: 'Back',
-          onAction: () => {
-            selected = previous;
-            terminal.answer(toolsMessage, 'Back');
-            chooseWorkflow();
-          },
-        });
+        terminal.multiSelect('Which tools would you like to install?', toolChoices, selected, finishSelection);
         terminal.focus();
       },
     });
