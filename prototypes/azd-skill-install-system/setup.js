@@ -630,8 +630,13 @@
     const suggestion = selected.has('foundry-skills') || selected.has(foundryCli.id)
       ? 'Create a Foundry agent that answers questions from the docs in this repo, then deploy it with azd.'
       : 'Add a PostgreSQL database to this app and deploy it to Azure Container Apps with azd.';
-    if (components().some((item) => item.kind === 'assistant')) line('Run azd tool list to view your skills and MCP tools.', 'muted');
-    if (selected.has(foundryCli.id)) line(`Run azd extension list to view ${foundryCliLabel}.`, 'muted');
+    const hint = (command, rest) => {
+      const row = node('div', undefined, 'terminal-line muted');
+      row.append('Run ', node('span', command, 'azd-key'), ` ${rest}`);
+      $('transcript').append(row);
+    };
+    if (components().some((item) => item.kind === 'assistant')) hint('azd tool list', 'to view your skills and MCP tools.');
+    if (selected.has(foundryCli.id)) hint('azd extension list', `to view ${foundryCliLabel}.`);
     line('');
     const nextStep = node('div', undefined, 'terminal-line');
     nextStep.append(node('span', '(\u2192) NEXT STEP:', 'next-step-prefix'), ' Start a new session with your coding agent and try:');
