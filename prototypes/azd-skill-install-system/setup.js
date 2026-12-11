@@ -627,10 +627,7 @@
       shell();
       return;
     }
-    const suggestions = selected.has('foundry-skills') || selected.has(foundryCli.id)
-      ? ['Help me build an AI agent for this project with Foundry and deploy it to Azure.',
-        'What can I build with Azure and Foundry in this project?']
-      : ['Add a PostgreSQL database to this app and deploy it to Azure Container Apps with azd.'];
+    const suggestion = 'Add an AI agent to this app with Foundry, then deploy it to Azure.';
     const hint = (command, rest) => {
       const row = node('div', undefined, 'terminal-line muted');
       row.append('Run ', node('span', command, 'azd-key'), ` ${rest}`);
@@ -640,10 +637,9 @@
     if (selected.has(foundryCli.id)) hint('azd extension list', `to view ${foundryCliLabel}.`);
     line('');
     const nextStep = node('div', undefined, 'terminal-line');
-    nextStep.append(node('span', '(\u2192) NEXT STEP:', 'next-step-prefix'),
-      ` Start a new session with your coding agent and try${suggestions.length > 1 ? ' one of these' : ''}:`);
+    nextStep.append(node('span', '(\u2192) NEXT STEP:', 'next-step-prefix'), ' Start a new session with your coding agent and try:');
     $('transcript').append(nextStep);
-    suggestions.forEach((suggestion) => line(`  "${suggestion}"`, 'progress'));
+    line(`  "${suggestion}"`, 'progress');
     shell();
   }
 
