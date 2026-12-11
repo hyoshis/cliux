@@ -371,7 +371,6 @@
         inventory.set(inventoryKey(assistant, pluginScope), new Set(assistantTools.map((item) => item.id)));
       });
     }
-    $('extension-state').hidden = !existing;
     setPhase('command', 'Ready to start');
     shell(setupCommand);
   }
@@ -405,9 +404,6 @@
     setPhase('choose', 'Choose your tools, then press Enter to continue');
     terminal.multiSelect(message, groupChoices, selected, finishSelection, {
       stacked: true,
-      describe: (choice) => choice.id === foundryCli.id
-        ? [choice.detail, foundryCliStates[foundryState].status].filter(Boolean).join(' | ')
-        : choice.detail,
       actionLabel: 'Select individual tools',
       onAction: () => {
         selected = new Set();
@@ -663,15 +659,6 @@
   }
 
   $('environment').addEventListener('change', reset);
-  document.querySelectorAll('#extension-state [data-state]').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      extensionState = tab.dataset.state;
-      document.querySelectorAll('#extension-state [data-state]').forEach((item) => {
-        item.setAttribute('aria-selected', String(item === tab));
-      });
-      reset();
-    });
-  });
   $('reset-demo').addEventListener('click', reset);
   document.querySelectorAll('[data-key]').forEach((button) => {
     button.addEventListener('click', () => terminal.sendKey(button.dataset.key));
